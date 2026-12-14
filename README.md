@@ -1,5 +1,4 @@
 # Kryptomachy
-
 A confidential best-of-3 weapon duel built on the Zama Protocol (FHEVM). Each round is a
 simultaneous, sealed weapon pick — encrypted on submission, invisible to the opponent,
 the contract, and any observer until both players have committed — then revealed and
