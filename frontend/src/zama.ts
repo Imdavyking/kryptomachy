@@ -1,50 +1,57 @@
-import { BrowserProvider } from "ethers";
+import { getAddress } from "ethers";
 
-// Thin wrapper around the Zama relayer SDK. Two calls in here are the ones to
-// double-check against whatever @zama-fhe/relayer-sdk version you pin, since
-// the SDK's public surface has moved between releases:
-//   1. `createInstance(SepoliaConfig)` — stable across recent releases, used
-//      the same way in Zama's own FHEVM examples and the fhevm-hardhat-template.
-//   2. `instance.publicDecrypt(handles)` — the browser-side counterpart to the
-//      `fhevm.publicDecrypt([...])` helper used in the Hardhat test plugin
-//      (see test/Kryptomachy.ts). Confirm the exact method name / return shape
-//      ({ abiEncodedClearValues, decryptionProof } here) against
-//      https://docs.zama.org/protocol/sdk for the SDK version in package.json
-//      before deploying — this is the one integration point this skeleton
-//      could not pin down against live docs.
+// Thin wrapper over @zama-fhe/relayer-sdk (web build).
+//  - initSDK() loads the TFHE/KMS WASM and must run once before createInstance().
+//  - SepoliaConfig has no `network`; it must be supplied (the injected wallet works).
 let instancePromise: Promise<any> | null = null;
 
-export async function getZamaInstance() {
+export function getZamaInstance(): Promise<any> {
   if (!instancePromise) {
     instancePromise = (async () => {
-      const { createInstance, SepoliaConfig } = await import("@zama-fhe/relayer-sdk/web");
-      return createInstance(SepoliaConfig);
-    })();
+      const eth = (window as any).ethereum;
+      if (!eth) throw new Error("No injected wallet found. Install MetaMask or another EIP-1193 wallet.");
+      const { initSDK, createInstance, SepoliaConfig } = await import("@zama-fhe/relayer-sdk/web");
+      await initSDK();
+      return createInstance({ ...SepoliaConfig, network: eth });
+    })().catch((err) => {
+      instancePromise = null; // let the next click retry instead of caching the failure
+      throw err;
+    });
   }
   return instancePromise;
 }
 
-export async function getBrowserProvider() {
-  if (!(window as any).ethereum) {
-    throw new Error("No injected wallet found (e.g. MetaMask).");
-  }
-  return new BrowserProvider((window as any).ethereum);
-}
-
-/// Encrypts a single weapon pick (0-4) for `contractAddress`/`userAddress`,
-/// returning the ciphertext handle + input proof expected by commitWeapon().
+/** Encrypts one weapon index (0-4) for (contract, user). Returns what commitWeapon() expects. */
 export async function encryptWeapon(contractAddress: string, userAddress: string, weapon: number) {
   const instance = await getZamaInstance();
-  const input = instance.createEncryptedInput(contractAddress, userAddress);
+  const input = instance.createEncryptedInput(getAddress(contractAddress), getAddress(userAddress));
   input.add8(weapon);
   const { handles, inputProof } = await input.encrypt();
-  return { handle: handles[0], inputProof };
+  return { handle: handles[0] as Uint8Array, inputProof: inputProof as Uint8Array };
 }
 
-/// Fetches the KMS-signed public-decryption proof for the two weapon handles
-/// emitted by `RoundReady`, ready to pass straight into `resolveRound`.
-export async function publicDecryptWeapons(p1Handle: string, p2Handle: string) {
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Public-decrypts the two weapon handles and returns the exact (clearValues, proof) pair that
+ * resolveRound() verifies with FHE.checkSignatures. The coprocessor can take a few seconds to
+ * register freshly-marked handles, so retry before surfacing an error.
+ */
+export async function publicDecryptWeapons(p1Handle: string, p2Handle: string, onRetry?: (n: number) => void) {
   const instance = await getZamaInstance();
-  const { abiEncodedClearValues, decryptionProof } = await instance.publicDecrypt([p1Handle, p2Handle]);
-  return { abiEncodedClearValues, decryptionProof };
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      const res = await instance.publicDecrypt([p1Handle, p2Handle]);
+      return {
+        abiEncodedClearValues: res.abiEncodedClearValues as string,
+        decryptionProof: res.decryptionProof as string,
+      };
+    } catch (err) {
+      lastErr = err;
+      onRetry?.(attempt + 1);
+      await sleep(2500 * (attempt + 1));
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("Public decryption failed.");
 }
