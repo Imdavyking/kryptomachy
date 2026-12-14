@@ -1,0 +1,28 @@
+{
+  "name": "kryptomachy-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "gen:voice": "tsx ../scripts/generate-voice.ts"
+  },
+  "dependencies": {
+    "ethers": "^6.13.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "phaser": "^3.85.0",
+    "@zama-fhe/relayer-sdk": "^0.4.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.0",
+    "typescript": "^5.6.0",
+    "vite": "^5.4.0",
+    "dotenv": "^16.4.5",
+    "tsx": "^4.19.0"
+  }
+}

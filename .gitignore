@@ -1,0 +1,28 @@
+# dependencies
+node_modules/
+
+# secrets
+.env
+.env.*
+!.env.example
+
+# hardhat / build output
+artifacts/
+cache/
+typechain-types/
+dist/
+coverage/
+cache_hardhat*/
+fhevmTemp/
+deployments/
+
+# frontend
+frontend/node_modules/
+frontend/dist/
+
+# logs / OS / editor
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
