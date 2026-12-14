@@ -26,7 +26,6 @@ import { play } from "./lib/audio";
 import { formatEther } from "ethers";
 
 // inside useGame(), after the `onSepolia` line:
-const [balance, setBalance] = useState<string | null>(null);
 
 export type LogEntry = {
   id: number;
@@ -56,6 +55,7 @@ const pickKey = (matchId: string, round: number, who: string) =>
   `kryptomachy:pick:${CONTRACT_ADDRESS}:${matchId}:${round}:${who.toLowerCase()}`;
 
 export function useGame() {
+  const [balance, setBalance] = useState<string | null>(null);
   const [account, setAccount] = useState<string | null>(null);
   const [chainId, setChainId] = useState<number | null>(null);
   const [matchId, setMatchId] = useState<string>("");
