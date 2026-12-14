@@ -123,3 +123,6 @@ API key directly. Their rules may or may not distinguish that — check the
 track's full instructions page. It's unambiguous evidence of using ElevenLabs'
 tech for the game itself either way, which is what matters for Best Game
 Overall / the Fighting track.
+
+This project is not audited, endorsed or operated by Zama. Use at your own risk.
+
