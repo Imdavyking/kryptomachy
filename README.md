@@ -124,5 +124,9 @@ track's full instructions page. It's unambiguous evidence of using ElevenLabs'
 tech for the game itself either way, which is what matters for Best Game
 Overall / the Fighting track.
 
+VITE_CONTRACT_ADDRESS=0xD8F9fc610137fEaf2aEf927A32322a7Fd75C97d1
+VITE_CHIPS_ADDRESS=0xb48C7e44B9dcb8D045D7465d5e336aaC54776401
+
+
 This project is not audited, endorsed or operated by Zama. Use at your own risk.
 
