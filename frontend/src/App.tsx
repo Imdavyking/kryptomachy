@@ -131,6 +131,7 @@ export default function App() {
       </main>
 
       <footer className="foot">
+       <div>This project is not audited, endorsed or operated by Zama. Use at your own risk</div>
         <span>Runs on {SEPOLIA.name} with the Zama Protocol</span>
         <a
           href={`${SEPOLIA.explorer}/address/${
