@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause-Clear
 pragma solidity ^0.8.24;
 
-import { FHE, euint8, externalEuint8 } from "@fhevm/solidity/lib/FHE.sol";
+import { FHE, euint8, euint64, externalEuint8 } from "@fhevm/solidity/lib/FHE.sol";
 import { ZamaEthereumConfig } from "@fhevm/solidity/config/ZamaConfig.sol";
+import { IERC7984 } from "@openzeppelin/confidential-contracts/interfaces/IERC7984.sol";
 
 /// @title Kryptomachy — a confidential best-of-3 weapon duel on the Zama Protocol
 /// @notice Each round is a simultaneous-commit weapon duel: both players submit an
@@ -11,6 +12,9 @@ import { ZamaEthereumConfig } from "@fhevm/solidity/config/ZamaConfig.sol";
 ///         locked, the picks are made publicly decryptable and settled on-chain against
 ///         a Zama KMS signature proof — no trusted server, no early peek, no re-pick
 ///         after seeing the opponent's hand.
+///         Every duel is a wager in KCHIP (`KryptomachyChips`, an ERC-7984 confidential
+///         token): both players escrow a stake, held and paid out as *encrypted* amounts,
+///         so balances, stakes and the pot are never visible on-chain.
 /// @dev Deploy to Sepolia testnet per the Zama Developer Program Season 5 (Confidential
 ///      Gaming) rules: https://www.zama.org/post/zama-developer-program-mainnet-season-5-confidential-gaming
 contract Kryptomachy is ZamaEthereumConfig {
@@ -22,6 +26,15 @@ contract Kryptomachy is ZamaEthereumConfig {
     // ---------------------------------------------------------------------
     uint8 public constant WEAPON_COUNT = 5;
     uint8 public constant ROUNDS_TO_WIN = 2; // best-of-3
+
+    /// @notice Stake each player escrows per duel: 100.000000 KCHIP (6 decimals). The rule is
+    ///         public; what stays confidential is whether a stake actually went through,
+    ///         each player's balance, and the resulting pot/payout.
+    uint64 public constant STAKE = 100_000_000;
+
+    /// @notice The ERC-7984 wager token. Players must first call
+    ///         `chips.setOperator(address(this), until)` so the duel can escrow their stake.
+    IERC7984 public immutable chips;
 
     enum Outcome {
         Pending,
@@ -40,9 +53,12 @@ contract Kryptomachy is ZamaEthereumConfig {
         bool p2Committed;
         bool roundReady; // both committed, awaiting public-decrypt settlement
         bool finished;
-        address winner; // address(0) until finished, or if the match ties out
+        address winner; // address(0) until finished, or if the match was cancelled
         euint8 p1Weapon;
         euint8 p2Weapon;
+        bool p2Staked; // player1 stakes in createMatch; player2 stakes in joinMatch
+        euint64 stake1; // encrypted chips actually escrowed (0 if the transfer failed)
+        euint64 stake2;
     }
 
     struct PlayerStats {
@@ -60,6 +76,8 @@ contract Kryptomachy is ZamaEthereumConfig {
     mapping(address => bool) private isKnownPlayer;
 
     event MatchCreated(uint256 indexed matchId, address indexed player1, address indexed player2);
+    event MatchJoined(uint256 indexed matchId, address indexed player2);
+    event MatchCancelled(uint256 indexed matchId);
     event WeaponCommitted(uint256 indexed matchId, address indexed player, uint8 round);
     event RoundReady(uint256 indexed matchId, uint8 round, bytes32 p1Handle, bytes32 p2Handle);
     event RoundResolved(
@@ -78,8 +96,17 @@ contract Kryptomachy is ZamaEthereumConfig {
     error RoundNotReady();
     error AlreadyFinished();
     error InvalidOpponent();
+    error AlreadyJoined();
+    error NotJoined();
+    error InvalidChipsToken();
 
-    /// @notice Starts a new confidential duel between the caller and `opponent`.
+    constructor(IERC7984 chips_) {
+        if (address(chips_) == address(0)) revert InvalidChipsToken();
+        chips = chips_;
+    }
+
+    /// @notice Starts a new confidential duel between the caller and `opponent`, escrowing
+    ///         the caller's encrypted KCHIP stake. Requires a prior `chips.setOperator`.
     function createMatch(address opponent) external returns (uint256 matchId) {
         if (opponent == address(0) || opponent == msg.sender) revert InvalidOpponent();
 
@@ -88,10 +115,73 @@ contract Kryptomachy is ZamaEthereumConfig {
         m.player1 = msg.sender;
         m.player2 = opponent;
 
+        m.stake1 = _escrow(msg.sender);
+
         _registerPlayer(msg.sender);
         _registerPlayer(opponent);
 
         emit MatchCreated(matchId, msg.sender, opponent);
+    }
+
+    /// @notice The invited opponent accepts the duel by escrowing their own encrypted
+    ///         KCHIP stake. Weapons can't be committed until both stakes are in.
+    function joinMatch(uint256 matchId) external {
+        Match storage m = matches[matchId];
+        if (m.finished) revert AlreadyFinished();
+        if (msg.sender != m.player2) revert NotAPlayer();
+        if (m.p2Staked) revert AlreadyJoined();
+
+        m.stake2 = _escrow(msg.sender);
+        m.p2Staked = true;
+
+        emit MatchJoined(matchId, msg.sender);
+    }
+
+    /// @notice Player1 can withdraw from a duel nobody joined; their stake is refunded.
+    function cancelMatch(uint256 matchId) external {
+        Match storage m = matches[matchId];
+        if (m.finished) revert AlreadyFinished();
+        if (msg.sender != m.player1) revert NotAPlayer();
+        if (m.p2Staked) revert AlreadyJoined();
+
+        m.finished = true;
+        _payout(m.player1, m.stake1);
+
+        emit MatchCancelled(matchId);
+    }
+
+    /// @dev Pulls STAKE chips from `player` into this contract via ERC-7984's
+    ///      `confidentialTransferFrom`. ERC-7984 never reverts on insufficient balance — it
+    ///      transfers 0 — so the returned encrypted `transferred` amount is what we escrow.
+    function _escrow(address player) internal returns (euint64 transferred) {
+        euint64 amount = FHE.asEuint64(STAKE);
+        FHE.allowTransient(amount, address(chips));
+        transferred = chips.confidentialTransferFrom(player, address(this), amount);
+        FHE.allowThis(transferred);
+    }
+
+    /// @dev Sends an encrypted `amount` of chips from this contract to `to`.
+    function _payout(address to, euint64 amount) internal {
+        FHE.allowThis(amount);
+        FHE.allowTransient(amount, address(chips));
+        chips.confidentialTransfer(to, amount);
+    }
+
+    /// @dev Settles the wager once a winner is known. The pot is twice the smaller of the two
+    ///      escrowed stakes (so a failed/short stake can't be exploited), any excess is
+    ///      refunded to whoever over-staked, and everything stays encrypted throughout.
+    function _settleStakes(Match storage m, address winner, address loser) internal {
+        bool p1Wins = winner == m.player1;
+        euint64 winnerStake = p1Wins ? m.stake1 : m.stake2;
+        euint64 loserStake = p1Wins ? m.stake2 : m.stake1;
+
+        euint64 effective = FHE.min(winnerStake, loserStake);
+        euint64 winnerRefund = FHE.sub(winnerStake, effective);
+        euint64 loserRefund = FHE.sub(loserStake, effective);
+        euint64 pot = FHE.add(effective, effective);
+
+        _payout(winner, FHE.add(pot, winnerRefund));
+        _payout(loser, loserRefund);
     }
 
     function _registerPlayer(address player) internal {
@@ -110,6 +200,7 @@ contract Kryptomachy is ZamaEthereumConfig {
         Match storage m = matches[matchId];
         if (m.finished) revert AlreadyFinished();
         if (msg.sender != m.player1 && msg.sender != m.player2) revert NotAPlayer();
+        if (!m.p2Staked) revert NotJoined();
 
         bool isP1 = msg.sender == m.player1;
         if (isP1 && m.p1Committed) revert AlreadyCommitted();
@@ -190,6 +281,8 @@ contract Kryptomachy is ZamaEthereumConfig {
             stats[loser].losses += 1;
             stats[loser].matchesPlayed += 1;
 
+            _settleStakes(m, m.winner, loser);
+
             emit MatchFinished(matchId, m.winner, m.wins1, m.wins2);
         }
     }
@@ -231,7 +324,8 @@ contract Kryptomachy is ZamaEthereumConfig {
             bool p2Committed,
             bool roundReady,
             bool finished,
-            address winner
+            address winner,
+            bool p2Staked
         )
     {
         Match storage m = matches[matchId];
@@ -245,7 +339,8 @@ contract Kryptomachy is ZamaEthereumConfig {
             m.p2Committed,
             m.roundReady,
             m.finished,
-            m.winner
+            m.winner,
+            m.p2Staked
         );
     }
 }

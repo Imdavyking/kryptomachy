@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { WEAPONS, weaponsBeatenBy } from "../abi";
+import { STAKE_KCHIP, WEAPONS, weaponsBeatenBy } from "../abi";
 import { isValidAddress, type MatchState } from "../lib/game";
 import type { Role } from "../useGame";
 import { Lock, Refresh, WEAPON_ICONS, Wallet } from "./icons";
@@ -10,10 +10,11 @@ type MatchBarProps = {
   matchId: string;
   onCreate: (opponent: string) => void;
   onOpen: (id: string) => void;
+  onClaimChips: () => void;
 };
 
 /** Start a duel or open an existing one. */
-export function MatchBar({ canWrite, busy, matchId, onCreate, onOpen }: MatchBarProps) {
+export function MatchBar({ canWrite, busy, matchId, onCreate, onOpen, onClaimChips }: MatchBarProps) {
   const [opponent, setOpponent] = useState("");
   const [id, setId] = useState(matchId);
   const [prev, setPrev] = useState(matchId);
@@ -36,7 +37,10 @@ export function MatchBar({ canWrite, busy, matchId, onCreate, onOpen }: MatchBar
         <div className="row">
           <input id="opp" className={oppInvalid ? "invalid" : ""} placeholder="Opponent wallet address (0x…)" value={opponent} onChange={(e) => setOpponent(e.target.value)} spellCheck={false} autoComplete="off" />
           <button className="btn primary" type="submit" disabled={busy || !canWrite || !opponent.trim() || oppInvalid}>
-            Create match
+            Create match ({STAKE_KCHIP} KCHIP stake)
+          </button>
+          <button className="btn" type="button" onClick={onClaimChips} disabled={busy || !canWrite} title="Claim 1,000 testnet KCHIP (ERC-7984, encrypted balance)">
+            Get chips
           </button>
         </div>
         {oppInvalid && <small className="err">That isn't a valid address.</small>}
@@ -75,6 +79,8 @@ type ActionProps = {
   onResolve: () => void;
   onRefresh: () => void;
   onRematch: () => void;
+  onJoin: () => void;
+  onCancel: () => void;
 };
 
 export function ActionPanel(p: ActionProps) {
@@ -121,6 +127,26 @@ export function ActionPanel(p: ActionProps) {
       <div className="action center">
         <h2>Spectating</h2>
         <p>Only the two players can seal weapons. This view updates on its own as they play.</p>
+      </div>
+    );
+  }
+
+  if (!match.p2Staked) {
+    return role === "p2" ? (
+      <div className="action center">
+        <h2>You've been challenged</h2>
+        <p>Join by staking {STAKE_KCHIP} KCHIP. Stakes and the pot are encrypted ERC-7984 amounts; the winner takes the pot.</p>
+        <button className="btn primary big" onClick={p.onJoin} disabled={isBusy}>
+          {p.busy === "Joining duel" ? "Joining…" : `Join duel (${STAKE_KCHIP} KCHIP)`}
+        </button>
+      </div>
+    ) : (
+      <div className="action center">
+        <h2>Waiting for your opponent to join</h2>
+        <p>Your {STAKE_KCHIP} KCHIP stake is escrowed. Weapons unlock once they stake too.</p>
+        <button className="btn" onClick={p.onCancel} disabled={isBusy}>
+          Cancel and refund
+        </button>
       </div>
     );
   }

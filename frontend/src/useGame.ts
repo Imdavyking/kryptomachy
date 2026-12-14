@@ -5,6 +5,7 @@ import { getEthereum } from "./lib/wallet";
 
 import {
   currentChainId,
+  ensureChipsOperator,
   friendlyError,
   getBrowserProvider,
   hasWallet,
@@ -12,6 +13,7 @@ import {
   sameAddr,
   short,
   switchToSepolia,
+  writeChips,
   writeContract,
 } from "./lib/chain";
 import {
@@ -320,6 +322,8 @@ export function useGame() {
       if (sameAddr(opp, account))
         return push("error", "You can't duel yourself. Use a second wallet.");
       await guarded("Creating match", async () => {
+        push("info", "Authorising the duel contract to escrow your chips…");
+        await ensureChipsOperator(account!, (h) => push("info", "Approving chips…", h));
         const c = await writeContract();
         const tx = await c.createMatch(opp);
         push("info", "Creating match…", tx.hash);
@@ -345,6 +349,44 @@ export function useGame() {
     },
     [account, guarded, push], // eslint-disable-line react-hooks/exhaustive-deps
   );
+
+  const joinMatch = useCallback(async () => {
+    if (!account || role !== "p2") return;
+    const id = matchIdRef.current;
+    await guarded("Joining duel", async () => {
+      push("info", "Authorising the duel contract to escrow your chips…");
+      await ensureChipsOperator(account, (h) => push("info", "Approving chips…", h));
+      const c = await writeContract();
+      const tx = await c.joinMatch(BigInt(id));
+      push("info", "Staking your chips…", tx.hash);
+      await tx.wait();
+      push("success", "You joined the duel. Your stake is escrowed, encrypted.", tx.hash);
+      await refresh(id);
+    });
+  }, [account, role, guarded, push, refresh]);
+
+  const cancelMatch = useCallback(async () => {
+    if (!account || role !== "p1") return;
+    const id = matchIdRef.current;
+    await guarded("Cancelling duel", async () => {
+      const c = await writeContract();
+      const tx = await c.cancelMatch(BigInt(id));
+      push("info", "Cancelling and refunding your stake…", tx.hash);
+      await tx.wait();
+      push("success", "Duel cancelled. Your stake was refunded.", tx.hash);
+      await refresh(id);
+    });
+  }, [account, role, guarded, push, refresh]);
+
+  const claimChips = useCallback(async () => {
+    await guarded("Claiming chips", async () => {
+      const chips = await writeChips();
+      const tx = await chips.faucet();
+      push("info", "Claiming 1,000 KCHIP…", tx.hash);
+      await tx.wait();
+      push("success", "1,000 KCHIP added (encrypted balance).", tx.hash);
+    });
+  }, [guarded, push]);
 
   async function openMatchInner(id: string) {
     matchIdRef.current = id;
@@ -514,6 +556,9 @@ export function useGame() {
     switchNetwork,
     openMatch,
     createMatch,
+    joinMatch,
+    cancelMatch,
+    claimChips,
     commitWeapon,
     resolveRound,
     refresh,

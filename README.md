@@ -39,6 +39,24 @@ their own is already locked in.
    both weapons, judges the round with a cyclic 5-weapon beats-rule, and updates the
    score. First to 2 round wins takes the match.
 
+### Wagering with ERC-7984 chips
+
+Every duel is a wager in **KCHIP**, `KryptomachyChips`: an [ERC-7984](https://eips.ethereum.org/EIPS/eip-7984)
+confidential fungible token (OpenZeppelin's `ERC7984` on the Zama FHEVM). Balances,
+stakes and the pot are all encrypted amounts.
+
+1. A player calls `chips.faucet()` (testnet) for 1,000 KCHIP, then
+   `chips.setOperator(duelContract, until)` so the duel can escrow their stake.
+   The frontend does the approval automatically.
+2. `createMatch(opponent)` escrows player 1's stake (100 KCHIP) via
+   `confidentialTransferFrom`; the opponent calls `joinMatch(matchId)` to stake theirs.
+   Weapons can't be committed until both stakes are in. Player 1 can `cancelMatch`
+   an unjoined duel for a full refund.
+3. ERC-7984 never reverts on insufficient funds, it transfers 0, so the contract
+   escrows the *actually transferred* encrypted amount. When the match ends the pot is
+   `2 × min(stake1, stake2)` (computed under encryption), paid to the winner; any
+   over-staked excess is refunded, so a failed stake can't be exploited.
+
 Every address that's played is also tracked on-chain (`stats` mapping — wins, losses,
 tied rounds, matches played), surfaced via a `leaderboard()` view and a leaderboard
 panel in the frontend, so there's a persistent reason to keep playing beyond one match.
@@ -46,6 +64,7 @@ panel in the frontend, so there's a persistent reason to keep playing beyond one
 ## Project layout
 
 - `contracts/Kryptomachy.sol` — the FHEVM duel contract (Solidity, `@fhevm/solidity`).
+- `contracts/KryptomachyChips.sol` — the ERC-7984 confidential wager token (KCHIP).
 - `test/Kryptomachy.ts` — Hardhat test using the FHEVM mock coprocessor, plays a full
   best-of-3 match end to end.
 - `scripts/deploy.ts` — Sepolia deploy script.

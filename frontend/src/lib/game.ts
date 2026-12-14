@@ -12,6 +12,7 @@ export type MatchState = {
   roundReady: boolean;
   finished: boolean;
   winner: string;
+  p2Staked: boolean;
   p1Handle: string;
   p2Handle: string;
 };
@@ -43,6 +44,7 @@ export async function fetchMatch(matchId: bigint, runner?: any): Promise<MatchSt
     roundReady: m.roundReady,
     finished: m.finished,
     winner: m.winner,
+    p2Staked: m.p2Staked,
     p1Handle: m.p1Weapon,
     p2Handle: m.p2Weapon,
   };

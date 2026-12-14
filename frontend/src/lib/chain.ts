@@ -4,7 +4,7 @@ import {
   Contract,
   type ContractRunner,
 } from "ethers";
-import { KRYPTOMACHY_ABI, CONTRACT_ADDRESS, SEPOLIA } from "../abi";
+import { KRYPTOMACHY_ABI, CHIPS_ABI, CHIPS_ADDRESS, CONTRACT_ADDRESS, SEPOLIA } from "../abi";
 import { getEthereum } from "./wallet";
 
 export const hasWallet = () => typeof window !== "undefined" && !!getEthereum();
@@ -39,6 +39,23 @@ export function readContract(runner?: ContractRunner) {
 export async function writeContract() {
   const signer = await getBrowserProvider().getSigner();
   return new Contract(CONTRACT_ADDRESS, KRYPTOMACHY_ABI, signer);
+}
+
+export async function writeChips() {
+  if (!CHIPS_ADDRESS)
+    throw new Error("VITE_CHIPS_ADDRESS is not set. Deploy KryptomachyChips and add its address to .env.");
+  const signer = await getBrowserProvider().getSigner();
+  return new Contract(CHIPS_ADDRESS, CHIPS_ABI, signer);
+}
+
+/** Makes the duel contract an ERC-7984 operator for the connected wallet so it can escrow stakes. */
+export async function ensureChipsOperator(account: string, onTx?: (hash: string) => void) {
+  const chips = await writeChips();
+  if (await chips.isOperator(account, CONTRACT_ADDRESS)) return;
+  const until = Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60; // 30 days
+  const tx = await chips.setOperator(CONTRACT_ADDRESS, until);
+  onTx?.(tx.hash);
+  await tx.wait();
 }
 
 export async function currentChainId(): Promise<number> {
@@ -93,6 +110,10 @@ export function friendlyError(err: any): string {
       "Both players need to seal a weapon before the round can be opened.",
     AlreadyFinished: "This match is already finished.",
     InvalidOpponent: "Opponent must be a different, non-zero address.",
+    AlreadyJoined: "The opponent already joined this duel.",
+    NotJoined: "The opponent hasn't joined (staked) yet.",
+    FaucetOnCooldown: "You already claimed chips recently. Try again in a bit.",
+    ERC7984UnauthorizedSpender: "Approve the duel contract to use your chips first.",
   };
   if (name && map[name]) return map[name];
   if (err?.code === "ACTION_REJECTED" || err?.code === 4001)

@@ -38,6 +38,7 @@ export default function App() {
             matchId={g.matchId}
             onCreate={g.createMatch}
             onOpen={g.openMatch}
+            onClaimChips={g.claimChips}
           />
 
           {g.match ? (
@@ -63,6 +64,8 @@ export default function App() {
                 onSwitch={g.switchNetwork}
                 onCommit={g.commitWeapon}
                 onResolve={g.resolveRound}
+                onJoin={g.joinMatch}
+                onCancel={g.cancelMatch}
                 onRefresh={() => g.refresh()}
                 onRematch={() =>
                   g.createMatch(
