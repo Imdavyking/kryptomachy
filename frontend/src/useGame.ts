@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { WEAPONS, CONTRACT_ADDRESS, SEPOLIA } from "./abi";
 import { encryptWeapon, publicDecryptWeapons } from "./zama";
+import { getEthereum } from "./lib/wallet";
+
 import {
   currentChainId,
   friendlyError,
@@ -110,7 +112,7 @@ export function useGame() {
   // ---- wallet -------------------------------------------------------------------------------
   useEffect(() => {
     if (!hasWallet()) return;
-    const eth = (window as any).ethereum;
+    const eth = getEthereum();
     (async () => {
       try {
         setChainId(await currentChainId());
@@ -150,7 +152,7 @@ export function useGame() {
     setAccount(null);
     setMyPick(null);
     try {
-      await (window as any).ethereum?.request({
+      await getEthereum()?.request({
         method: "wallet_revokePermissions",
         params: [{ eth_accounts: {} }],
       });

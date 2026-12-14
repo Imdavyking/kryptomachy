@@ -1,4 +1,6 @@
 import { getAddress } from "ethers";
+import { getEthereum } from "./lib/wallet";
+
 
 // Thin wrapper over @zama-fhe/relayer-sdk (web build).
 //  - initSDK() loads the TFHE/KMS WASM and must run once before createInstance().
@@ -8,7 +10,7 @@ let instancePromise: Promise<any> | null = null;
 export function getZamaInstance(): Promise<any> {
   if (!instancePromise) {
     instancePromise = (async () => {
-      const eth = (window as any).ethereum;
+      const eth = getEthereum();
       if (!eth) throw new Error("No injected wallet found. Install MetaMask or another EIP-1193 wallet.");
       const { initSDK, createInstance, SepoliaConfig } = await import("@zama-fhe/relayer-sdk/web");
       await initSDK();
