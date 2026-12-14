@@ -33,7 +33,6 @@ import path from "node:path";
 import * as dotenv from "dotenv";
 
 dotenv.config();
-
 const API_KEY = process.env.OPENROUTER_API_KEY;
 // ElevenLabs premade voices exposed by OpenRouter (e.g. "george", "brian").
 // Swap for any voice name OpenRouter lists for this model.

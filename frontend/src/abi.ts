@@ -16,4 +16,4 @@ export const KRYPTOMACHY_ABI = [
 export const WEAPONS = ["Pistol", "Shotgun", "Sword", "Grenade", "Bow"] as const;
 
 // TODO: paste your deployed Sepolia address after `npm run deploy:sepolia`.
-export const CONTRACT_ADDRESS = "0x0000000000000000000000000000000000000000";
+export const CONTRACT_ADDRESS = "0xbD98bD21330F35EE4701d54EF0bA82900e758234";

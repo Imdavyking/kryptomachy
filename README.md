@@ -72,14 +72,7 @@ cp .env.example .env          # set PRIVATE_KEY + SEPOLIA_RPC_URL
 npm run deploy:sepolia
 ```
 
-```bash
-cd frontend
-npm install
-# paste the deployed address into src/abi.ts (CONTRACT_ADDRESS)
-cp ../.env.example ../.env   # set OPENROUTER_API_KEY to voice the duel (optional — plays silent without it)
-npm run gen:voice            # one-off: generates frontend/public/audio/*.mp3 via ElevenLabs' models on OpenRouter
-npm run dev
-```
+
 
 ## ElevenLabs integration
 
